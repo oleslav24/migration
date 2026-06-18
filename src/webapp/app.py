@@ -292,6 +292,7 @@ def summary_payload() -> dict:
         "discovery": _csv_info(ROOT / "data" / "discovery"),
         "literature_summaries": _file_info(ROOT / "data" / "output" / "literature_summaries", {".md", ".json"}),
     }
+    coding_workflow = _coding_workflow_payload()
     charts = {
         "topics": _chart_from_csv(ROOT / "data" / "output" / "topic_distribution.csv", "topic_id", "count"),
         "drivers": _chart_from_csv(ROOT / "data" / "output" / "migration_driver_distribution.csv", "migration_driver", "count"),
@@ -312,6 +313,7 @@ def summary_payload() -> dict:
         "experiment_outputs": _experiment_outputs_payload(experiments),
         "project_state": _project_state(config, files, experiments),
         "methods": _methods_payload(config),
+        "coding_workflow": coding_workflow,
         "run_manifests": _run_manifests_payload(),
         "safety": _safety_payload(),
         "charts": charts,
@@ -2483,6 +2485,94 @@ def _outputs_payload(files: dict) -> dict:
         "discovery_csv": len(files.get("discovery", [])),
         "literature_reports": len(files.get("literature_summaries", [])),
         "agent_artifacts": len(_agent_file_info()),
+    }
+
+
+def _coding_workflow_payload() -> dict:
+    codebooks = _file_info(ROOT / "codebooks", {".yaml", ".yml", ".csv"})
+    samples = _file_info(ROOT / "data" / "annotation" / "samples", {".csv", ".xlsx"})
+    imported = _file_info(ROOT / "data" / "annotation" / "imported", {".csv", ".xlsx"})
+    annotation_reports = _file_info(ROOT / "data" / "annotation" / "reports", {".md", ".json", ".csv"})
+    output_coding = _file_info(ROOT / "data" / "output" / "coding", {".md", ".json", ".csv", ".xlsx"})
+    matrices = [item for item in output_coding if "matrices" in item["path"].replace("\\", "/")]
+    coded_segments = [item for item in output_coding if "coded_segments" in item["path"].replace("\\", "/")]
+    reports = [item for item in output_coding if "reports" in item["path"].replace("\\", "/")]
+    docs = [
+        item for item in _file_info(ROOT / "docs", {".md"})
+        if item["name"] in {"coding_workflow.md", "DEPLOY_WINDOWS_SOCIOLOGIST.md"}
+    ]
+    steps = [
+        {
+            "id": "codebook",
+            "title": "Codebook and schema",
+            "status": "ready" if codebooks else "missing",
+            "description": "Validate the coding taxonomy and annotation schema before sampling.",
+            "artifacts": codebooks,
+            "command": "python -m src.coding.cli validate-codebook --codebook codebooks/migration_codebook.yaml --export-csv data/output/coding/codebook.csv",
+        },
+        {
+            "id": "sample",
+            "title": "Annotation sample",
+            "status": "ready" if samples else "missing",
+            "description": "Build a reproducible sample from enriched corpus rows.",
+            "artifacts": samples,
+            "command": "python -m src.coding.cli sample --input data/output/documents_enriched.csv --output data/annotation/samples/sample.xlsx --strategy stratified_toponym_period --n 500",
+        },
+        {
+            "id": "template",
+            "title": "Coder template",
+            "status": "ready" if any(item["name"].endswith(".xlsx") for item in samples) else "missing",
+            "description": "Create an XLSX template with annotations, codebook and instructions sheets.",
+            "artifacts": samples,
+            "command": "python -m src.coding.cli template --sample data/annotation/samples/sample.xlsx --schema codebooks/annotation_schema.yaml --codebook codebooks/migration_codebook.yaml --output data/annotation/samples/template.xlsx --coder-id coder_a",
+        },
+        {
+            "id": "import",
+            "title": "Validated annotations",
+            "status": "ready" if imported else "missing",
+            "description": "Import completed coder files and validate them against schema/codebook.",
+            "artifacts": imported,
+            "command": "python -m src.coding.cli import --input data/annotation/completed/coder_a.xlsx --schema codebooks/annotation_schema.yaml --codebook codebooks/migration_codebook.yaml --output data/annotation/imported/coder_a_validated.csv",
+        },
+        {
+            "id": "agreement",
+            "title": "Inter-coder agreement",
+            "status": "ready" if annotation_reports else "missing",
+            "description": "Compute agreement and confusion matrices for overlapping coder files.",
+            "artifacts": annotation_reports,
+            "command": "python -m src.coding.cli agreement --a data/annotation/imported/coder_a_validated.csv --b data/annotation/imported/coder_b_validated.csv --fields migration_driver message_type manual_sentiment",
+        },
+        {
+            "id": "analysis",
+            "title": "Segments, matrices and report",
+            "status": "ready" if (matrices or coded_segments or reports) else "missing",
+            "description": "Export coded segments, mixed-methods matrices and a manual coding report.",
+            "artifacts": [*matrices, *coded_segments, *reports],
+            "command": "python -m src.coding.cli report --annotations data/annotation/imported/all_annotations.csv --output data/output/coding/reports/manual_coding_report.md",
+        },
+    ]
+    return {
+        "steps": steps,
+        "docs": docs,
+        "files": {
+            "codebooks": codebooks,
+            "samples": samples,
+            "imported": imported,
+            "annotation_reports": annotation_reports,
+            "matrices": matrices,
+            "coded_segments": coded_segments,
+            "reports": reports,
+        },
+        "counts": {
+            "ready_steps": sum(1 for item in steps if item["status"] == "ready"),
+            "total_steps": len(steps),
+            "codebooks": len(codebooks),
+            "samples": len(samples),
+            "imported": len(imported),
+            "reports": len(annotation_reports) + len(reports),
+            "matrices": len(matrices),
+            "coded_segments": len(coded_segments),
+        },
     }
 
 

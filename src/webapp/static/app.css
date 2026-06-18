@@ -652,6 +652,36 @@ textarea {
   justify-content: flex-start;
   min-height: 34px;
 }
+.coding-step-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.coding-step-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: #fbfdff;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.coding-step-card.ready {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+.command-snippet {
+  display: block;
+  max-height: 74px;
+  overflow: auto;
+  white-space: pre-wrap;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px;
+  background: #fff;
+  font-size: 11px;
+  color: var(--muted);
+}
 .workflow-grid {
   display: grid;
   gap: 10px;
