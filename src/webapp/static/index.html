@@ -16,6 +16,7 @@
         <button data-tab="coding" data-i18n="nav.coding">Coding</button>
         <button data-tab="experiments" data-i18n="nav.experiments">Experiments</button>
         <button data-tab="methods" data-i18n="nav.methods">Methods</button>
+        <button data-tab="video" data-i18n="nav.video">Video</button>
         <button data-tab="runs" data-i18n="nav.runs">Runs</button>
         <button data-tab="results" data-i18n="nav.results">Results</button>
         <button data-tab="evidence" data-i18n="nav.evidence">Evidence</button>
@@ -89,6 +90,30 @@
           <div id="methodSampleResult" class="result-grid"></div>
         </section>
         <section class="panel"><h2 data-i18n="section.text_processing_methods">Text Processing Methods</h2><div id="methodList" class="method-grid"></div></section>
+      </section>
+
+      <section id="video" class="tab">
+        <section class="panel">
+          <h2 data-i18n="section.video_transcription">Video transcription</h2>
+          <p class="muted" data-i18n="hint.video_transcription">Transcribe a local video with Faster-Whisper, then apply the project's migration-text methods.</p>
+          <div class="video-upload-controls">
+            <label class="lab-input">
+              <span data-i18n="label.video_file">Video file</span>
+              <input id="videoUploadInput" type="file" accept=".avi,.m4v,.mkv,.mov,.mp4,.webm,video/*" />
+            </label>
+            <label class="lab-input">
+              <span data-i18n="label.transcript_language">Speech language</span>
+              <select id="videoTranscriptLanguage">
+                <option value="auto" data-i18n="option.language_auto">Detect automatically</option>
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <button class="primary" id="videoUploadButton" data-i18n="button.transcribe_video">Transcribe and analyze</button>
+          </div>
+          <p id="videoUploadStatus" class="muted" role="status" aria-live="polite"></p>
+          <div id="videoTranscriptResult" class="result-grid"></div>
+        </section>
       </section>
 
       <section id="runs" class="tab">

@@ -8,7 +8,7 @@ import time
 import argparse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pandas as pd
 import yaml
@@ -18,6 +18,7 @@ from src.agents.experiment_registry import load_registry
 from src.agents.place_perception_agent import classify_place_perception
 from src.language import detect_language
 from src.migration_drivers import classify_migration_driver
+from src.multimodal import VideoTranscriptionError, VideoTranscriptionService, VideoTranscriptionUnavailable
 from src.preprocess import clean_text, fix_encoding
 from src.sentiment import classify_sentiment
 from src.toponyms import TOPONYM_META, extract_toponyms
@@ -28,6 +29,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 RUNTIME_ROOT = Path(os.environ.get("MIGRATION_RUNTIME_ROOT", str(ROOT / "tmp_write_check"))).resolve()
 RUNS_DIR = RUNTIME_ROOT / "web_runs"
 RUNS: dict[str, dict] = {}
+VIDEO_TRANSCRIPTIONS = VideoTranscriptionService(
+    RUNTIME_ROOT,
+    text_analyzer=lambda text: method_sample_payload(text),
+)
 
 
 def _allowed_roots() -> list[Path]:
@@ -202,6 +207,26 @@ class WebHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/video-transcript":
+            try:
+                content = self._read_video_upload()
+                payload = VIDEO_TRANSCRIPTIONS.process_upload(
+                    content,
+                    original_filename=unquote(self.headers.get("X-File-Name", "video.mp4")),
+                    media_type=self.headers.get("Content-Type", "").split(";", maxsplit=1)[0],
+                    language=self.headers.get("X-Transcript-Language", ""),
+                )
+            except VideoTranscriptionUnavailable as exc:
+                self._json({"error": str(exc)}, status=503)
+            except VideoTranscriptionError as exc:
+                self._json({"error": str(exc)}, status=422)
+            except ValueError as exc:
+                self._json({"error": str(exc)}, status=400)
+            except OSError as exc:
+                self._json({"error": f"Unable to save video artifacts: {exc}"}, status=500)
+            else:
+                self._json(payload, status=201)
+            return
         if parsed.path == "/api/method-sample":
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
@@ -274,6 +299,24 @@ class WebHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _read_video_upload(self) -> bytes:
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            raise ValueError("Content-Length header is required for video uploads.")
+        try:
+            content_length = int(raw_length)
+        except ValueError as exc:
+            raise ValueError("Content-Length must be an integer.") from exc
+        if content_length < 1:
+            raise ValueError("The uploaded video is empty.")
+        if content_length > VIDEO_TRANSCRIPTIONS.max_upload_bytes:
+            limit_mib = VIDEO_TRANSCRIPTIONS.max_upload_bytes // (1024 * 1024)
+            raise ValueError(f"The uploaded video exceeds the {limit_mib} MiB limit.")
+        content = self.rfile.read(content_length)
+        if len(content) != content_length:
+            raise ValueError("The video upload ended before all bytes were received.")
+        return content
 
     def _text(self, value: str, status: int = 200) -> None:
         data = value.encode("utf-8")

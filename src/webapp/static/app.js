@@ -287,6 +287,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.getElementById("methodSampleButton")?.addEventListener("click", (event) => analyzeMethodSample(event.currentTarget));
+document.getElementById("videoUploadButton")?.addEventListener("click", (event) => uploadAndAnalyzeVideo(event.currentTarget));
 document.getElementById("tableRefreshButton")?.addEventListener("click", (event) => {
   if (state.selectedTablePath) previewTable(state.selectedTablePath, "tablePreview", event.currentTarget);
 });
@@ -1608,6 +1609,58 @@ async function analyzeMethodSample(triggerButton = null) {
       `;
     } catch (error) {
       target.innerHTML = `<p class="status failed">${escapeHtml(t("message.method_failed", "Method analysis failed"))}: ${escapeHtml(error)}</p>`;
+    }
+  });
+}
+
+async function uploadAndAnalyzeVideo(triggerButton = null) {
+  return withButtonBusy(triggerButton, async () => {
+    const input = document.getElementById("videoUploadInput");
+    const language = document.getElementById("videoTranscriptLanguage")?.value || "auto";
+    const status = document.getElementById("videoUploadStatus");
+    const target = document.getElementById("videoTranscriptResult");
+    const file = input?.files?.[0];
+    if (!file) {
+      if (status) status.textContent = t("message.video_file_required", "Choose a video file first.");
+      return;
+    }
+    if (status) status.textContent = t("message.video_processing", "Uploading and transcribing the video locally...");
+    target.innerHTML = "";
+    try {
+      const response = await fetch("/api/video-transcript", {
+        method: "POST",
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          "X-File-Name": encodeURIComponent(file.name),
+          "X-Transcript-Language": language,
+        },
+        body: file,
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error || t("message.video_failed", "Video transcription failed."));
+      }
+      const analysis = payload.migration_analysis || {};
+      const rows = (analysis.results || []).map((item) => `
+        <section class="method-card result-card">
+          <h3>${escapeHtml(item.method || "method")}</h3>
+          <p><strong>${escapeHtml(t("text.label", "Label"))}:</strong> ${escapeHtml(item.label || "")}</p>
+          <p><strong>${escapeHtml(t("text.confidence", "Confidence"))}:</strong> ${escapeHtml(item.confidence || "")}</p>
+          <pre>${escapeHtml(typeof item.evidence === "string" ? item.evidence : JSON.stringify(item.evidence, null, 2))}</pre>
+        </section>
+      `).join("");
+      target.innerHTML = `
+        <section class="method-card result-card video-transcript-card">
+          <h3>${escapeHtml(t("section.video_transcript", "Transcript"))}</h3>
+          <p>${escapeHtml(payload.transcript || "")}</p>
+          <p class="muted">${escapeHtml(payload.filename || "")}</p>
+        </section>
+        ${rows}
+      `;
+      if (status) status.textContent = t("message.video_completed", "Video transcription and migration analysis completed.");
+    } catch (error) {
+      if (status) status.textContent = `${t("message.video_failed", "Video transcription failed.")} ${error}`;
+      target.innerHTML = "";
     }
   });
 }

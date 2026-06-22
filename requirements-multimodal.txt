@@ -1,0 +1,3 @@
+# Optional local video-transcription feature.
+# Install this file in addition to requirements.txt when using the Video tab.
+faster-whisper>=1.1
