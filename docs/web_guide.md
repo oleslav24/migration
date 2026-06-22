@@ -43,6 +43,21 @@ Open:
 6) `Toponym Research`  
    guided workflow view for hypothesis-driven toponym research steps.
 
+7) `Video`
+   uploads a local video, transcribes its speech with Faster-Whisper, and applies the project's migration-text classifiers to the transcript.
+
+## Video transcription setup
+
+The video feature is optional and runs only on the local machine. Install its dependency after the base environment is ready:
+
+```bash
+pip install -r requirements-multimodal.txt
+```
+
+Supported containers: `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.avi`. The default maximum upload is 500 MiB; set `MIGRATION_VIDEO_MAX_BYTES` to change it. Faster-Whisper settings can be changed with `MIGRATION_WHISPER_MODEL`, `MIGRATION_WHISPER_DEVICE`, and `MIGRATION_WHISPER_COMPUTE_TYPE`.
+
+Videos, transcripts, and metadata are stored under `MIGRATION_RUNTIME_ROOT/multimodal/`, not in the repository datasets.
+
 ## Typical workflow in UI
 
 1. Define hypothesis and parameters in `Experiments`.
@@ -108,6 +123,21 @@ python -B -m src.webapp.app
 
 6) `Toponym Research`  
    пошаговый сценарий для гипотезного исследования топонимов.
+
+7) `Видео`
+   загружает локальное видео, расшифровывает речь через Faster-Whisper и применяет к транскрипту миграционные классификаторы проекта.
+
+## Настройка расшифровки видео
+
+Функция видео опциональна и работает только на локальной машине. После установки базового окружения добавьте зависимость:
+
+```bash
+pip install -r requirements-multimodal.txt
+```
+
+Поддерживаются контейнеры `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.avi`. Лимит по умолчанию — 500 MiB; для изменения задайте `MIGRATION_VIDEO_MAX_BYTES`. Настройки Faster-Whisper: `MIGRATION_WHISPER_MODEL`, `MIGRATION_WHISPER_DEVICE` и `MIGRATION_WHISPER_COMPUTE_TYPE`.
+
+Видео, транскрипты и метаданные сохраняются в `MIGRATION_RUNTIME_ROOT/multimodal/`, а не в датасетах репозитория.
 
 ## Типовой сценарий в UI
 

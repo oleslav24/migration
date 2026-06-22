@@ -287,6 +287,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.getElementById("methodSampleButton")?.addEventListener("click", (event) => analyzeMethodSample(event.currentTarget));
+document.getElementById("videoUploadButton")?.addEventListener("click", (event) => uploadAndAnalyzeVideo(event.currentTarget));
 document.getElementById("tableRefreshButton")?.addEventListener("click", (event) => {
   if (state.selectedTablePath) previewTable(state.selectedTablePath, "tablePreview", event.currentTarget);
 });
@@ -760,6 +761,7 @@ function renderSummary() {
   renderDatasets();
   renderExperiments();
   renderToponymResearch();
+  renderCodingWorkflow();
   renderMethods();
   renderRunManifests();
   renderSelectedReports();
@@ -770,6 +772,88 @@ function renderSummary() {
   renderFiles("pipelineFiles", files.pipeline, "tablePreview");
   renderFiles("discoveryFiles", files.discovery, "discoveryPreview");
   document.getElementById("configPreview").textContent = JSON.stringify(state.summary.config, null, 2);
+}
+
+function renderCodingWorkflow() {
+  const target = document.getElementById("codingWorkflowPanel");
+  if (!target) return;
+  const workflow = state.summary.coding_workflow || {};
+  const steps = workflow.steps || [];
+  const counts = workflow.counts || {};
+  const files = workflow.files || {};
+  const docs = workflow.docs || [];
+  const progress = `${Number(counts.ready_steps || 0)}/${Number(counts.total_steps || steps.length || 0)}`;
+  target.innerHTML = `
+    <section class="output-card">
+      <div>
+        <h3>${escapeHtml(t("section.coding_pipeline_status", "Coding pipeline status"))}</h3>
+        <p class="muted">${escapeHtml(t("text.coding_pipeline_hint", "Follow the sociologist workflow from codebook validation to mixed-methods matrices."))}</p>
+        <p class="muted">${escapeHtml(t("text.readiness_score", "Readiness score"))}: ${escapeHtml(progress)}</p>
+        <div class="readiness-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${Number(counts.total_steps || steps.length || 0)}" aria-valuenow="${Number(counts.ready_steps || 0)}">
+          <div class="readiness-progress-fill" style="width:${Math.round((Number(counts.ready_steps || 0) / Math.max(1, Number(counts.total_steps || steps.length || 0))) * 100)}%"></div>
+        </div>
+      </div>
+      <div class="button-row">
+        ${docs.map((file) => actionButton("preview-report", file.name, { path: file.path, target: "reportPreview", classes: file.name === "coding_workflow.md" ? "primary" : "" })).join("")}
+        ${actionButton("run-experiment", t("button.run_coding_sample", "Run coding sample"), { experiment: "sampling_coding", classes: "primary" })}
+      </div>
+    </section>
+    <section class="coding-step-grid">
+      ${steps.map((step) => renderCodingWorkflowStep(step)).join("")}
+    </section>
+    <section class="panel">
+      <h2>${escapeHtml(t("section.coding_artifacts", "Coding artifacts"))}</h2>
+      <div class="artifact-groups">
+        ${renderCodingArtifactGroup("section.coding_codebooks", "Codebooks", files.codebooks || [])}
+        ${renderCodingArtifactGroup("section.coding_samples", "Samples and templates", files.samples || [])}
+        ${renderCodingArtifactGroup("section.coding_imported", "Imported annotations", files.imported || [])}
+        ${renderCodingArtifactGroup("section.coding_agreement", "Agreement reports", files.annotation_reports || [])}
+        ${renderCodingArtifactGroup("section.coding_matrices", "Matrices", files.matrices || [])}
+        ${renderCodingArtifactGroup("section.coding_segments", "Coded segments", files.coded_segments || [])}
+        ${renderCodingArtifactGroup("section.coding_reports", "Manual coding reports", files.reports || [])}
+      </div>
+    </section>
+  `;
+}
+
+function renderCodingWorkflowStep(step) {
+  const artifacts = step.artifacts || [];
+  return `
+    <article class="coding-step-card ${escapeAttr(step.status || "missing")}">
+      <div class="research-outcome-lane-head">
+        <h3>${escapeHtml(step.title || step.id || "")}</h3>
+        <span class="status ${escapeAttr(step.status || "missing")}">${escapeHtml(workflowStepStatusLabel(step.status || "missing"))}</span>
+      </div>
+      <p class="muted">${escapeHtml(step.description || "")}</p>
+      <code class="command-snippet">${escapeHtml(step.command || "")}</code>
+      <div class="button-row">
+        ${artifacts.slice(0, 3).map((file) => renderCodingArtifactButton(file)).join("")}
+      </div>
+    </article>
+  `;
+}
+
+function renderCodingArtifactGroup(titleKey, fallback, files) {
+  return `
+    <details ${files.length ? "open" : ""}>
+      <summary>${escapeHtml(t(titleKey, fallback))} (${files.length})</summary>
+      ${files.length ? `<div class="compact-file-list">${files.map((file) => `
+        <div class="compact-file">
+          <code>${escapeHtml(file.name)}</code>
+          ${renderCodingArtifactButton(file)}
+        </div>
+      `).join("")}</div>` : `<p class="muted">${escapeHtml(t("text.no_files", "No files yet."))}</p>`}
+    </details>
+  `;
+}
+
+function renderCodingArtifactButton(file) {
+  if (!file?.path) return "";
+  if (file.name?.endsWith(".csv")) return actionButton("preview-table", t("button.preview", "Preview"), { path: file.path, target: "tablePreview" });
+  if (file.name?.endsWith(".md") || file.name?.endsWith(".json") || file.name?.endsWith(".yaml") || file.name?.endsWith(".yml")) {
+    return actionButton("preview-report", t("button.open", "Open"), { path: file.path, target: "reportPreview" });
+  }
+  return "";
 }
 
 function renderReadiness() {
@@ -1525,6 +1609,58 @@ async function analyzeMethodSample(triggerButton = null) {
       `;
     } catch (error) {
       target.innerHTML = `<p class="status failed">${escapeHtml(t("message.method_failed", "Method analysis failed"))}: ${escapeHtml(error)}</p>`;
+    }
+  });
+}
+
+async function uploadAndAnalyzeVideo(triggerButton = null) {
+  return withButtonBusy(triggerButton, async () => {
+    const input = document.getElementById("videoUploadInput");
+    const language = document.getElementById("videoTranscriptLanguage")?.value || "auto";
+    const status = document.getElementById("videoUploadStatus");
+    const target = document.getElementById("videoTranscriptResult");
+    const file = input?.files?.[0];
+    if (!file) {
+      if (status) status.textContent = t("message.video_file_required", "Choose a video file first.");
+      return;
+    }
+    if (status) status.textContent = t("message.video_processing", "Uploading and transcribing the video locally...");
+    target.innerHTML = "";
+    try {
+      const response = await fetch("/api/video-transcript", {
+        method: "POST",
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          "X-File-Name": encodeURIComponent(file.name),
+          "X-Transcript-Language": language,
+        },
+        body: file,
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.error) {
+        throw new Error(payload.error || t("message.video_failed", "Video transcription failed."));
+      }
+      const analysis = payload.migration_analysis || {};
+      const rows = (analysis.results || []).map((item) => `
+        <section class="method-card result-card">
+          <h3>${escapeHtml(item.method || "method")}</h3>
+          <p><strong>${escapeHtml(t("text.label", "Label"))}:</strong> ${escapeHtml(item.label || "")}</p>
+          <p><strong>${escapeHtml(t("text.confidence", "Confidence"))}:</strong> ${escapeHtml(item.confidence || "")}</p>
+          <pre>${escapeHtml(typeof item.evidence === "string" ? item.evidence : JSON.stringify(item.evidence, null, 2))}</pre>
+        </section>
+      `).join("");
+      target.innerHTML = `
+        <section class="method-card result-card video-transcript-card">
+          <h3>${escapeHtml(t("section.video_transcript", "Transcript"))}</h3>
+          <p>${escapeHtml(payload.transcript || "")}</p>
+          <p class="muted">${escapeHtml(payload.filename || "")}</p>
+        </section>
+        ${rows}
+      `;
+      if (status) status.textContent = t("message.video_completed", "Video transcription and migration analysis completed.");
+    } catch (error) {
+      if (status) status.textContent = `${t("message.video_failed", "Video transcription failed.")} ${error}`;
+      target.innerHTML = "";
     }
   });
 }

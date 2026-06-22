@@ -12,7 +12,7 @@ except ImportError:  # pragma: no cover - exercised only without optional deps
     ftfy_fix_text = None
 
 
-MOJIBAKE_MARKERS = ("Ð", "Ñ", "Â", "Ã", "ðŸ", "�")
+MOJIBAKE_MARKERS = ("Гђ", "Г‘", "Г‚", "Гѓ", "Г°Её", "пїЅ")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 SPACE_RE = re.compile(r"\s+")
@@ -24,7 +24,11 @@ def fix_encoding(text: str) -> str:
         return ""
     raw_value = str(text)
     value = raw_value
-    needs_repair = any(marker in raw_value for marker in MOJIBAKE_MARKERS) or _looks_like_cyrillic_mojibake(raw_value)
+    needs_repair = (
+        any(marker in raw_value for marker in MOJIBAKE_MARKERS)
+        or _looks_like_cyrillic_mojibake(raw_value)
+        or _looks_like_cjk_mojibake(raw_value)
+    )
 
     if needs_repair:
         candidates = {raw_value}
@@ -43,13 +47,20 @@ def fix_encoding(text: str) -> str:
                         next_frontier.append(repaired)
                 if "'" in current:
                     try:
-                        repaired = current.replace("'", "’").encode("cp1252", errors="strict").decode("utf-8")
+                        repaired = current.replace("'", "вЂ™").encode("cp1252", errors="strict").decode("utf-8")
                     except UnicodeError:
                         repaired = ""
-                    if repaired:
-                        if repaired not in candidates:
-                            candidates.add(repaired)
-                            next_frontier.append(repaired)
+                    if repaired and repaired not in candidates:
+                        candidates.add(repaired)
+                        next_frontier.append(repaired)
+                if _looks_like_cjk_mojibake(current):
+                    try:
+                        repaired = current.encode("gbk", errors="strict").decode("utf-8")
+                    except UnicodeError:
+                        repaired = ""
+                    if repaired and repaired not in candidates:
+                        candidates.add(repaired)
+                        next_frontier.append(repaired)
             if not next_frontier:
                 break
             frontier = next_frontier
@@ -60,18 +71,26 @@ def fix_encoding(text: str) -> str:
 
 
 def _looks_like_cyrillic_mojibake(text: str) -> bool:
-    # Typical broken UTF-8->cp1251 strings: many "Р"/"С" plus punctuation-like artifacts.
-    if text.count("Р") + text.count("С") < 2:
+    # Typical broken UTF-8->cp1251 strings: repeated "Р*" plus punctuation-like artifacts.
+    if text.count("Р") < 2:
         return False
-    artifacts = ("’", "'", "·", "°", "ё", "џ")
+    artifacts = ("вЂ™", "'", "В·", "В°", "С‘", "Сџ", "’", "ё", "·", "°")
     return any(token in text for token in artifacts)
+
+
+def _looks_like_cjk_mojibake(text: str) -> bool:
+    cjk_count = sum(1 for char in text if "\u4e00" <= char <= "\u9fff")
+    return cjk_count >= 2
 
 
 def _mojibake_score(text: str) -> int:
     marker_penalty = sum(text.count(marker) for marker in MOJIBAKE_MARKERS)
-    replacement_penalty = text.count("�") * 3
-    latin_noise_penalty = text.count("Â") + text.count("Ã")
-    return marker_penalty + replacement_penalty + latin_noise_penalty
+    replacement_penalty = text.count("пїЅ") * 3
+    latin_noise_penalty = text.count("Г‚") + text.count("Гѓ")
+    artifact_penalty = sum(text.count(token) for token in ("вЂ™", "В·", "В°", "С‘", "Сџ", "’", "·", "°")) * 2
+    cjk_penalty = sum(1 for char in text if "\u4e00" <= char <= "\u9fff") * 4
+    cyrillic_bonus = sum(1 for char in text if "\u0400" <= char <= "\u04ff")
+    return marker_penalty + replacement_penalty + latin_noise_penalty + artifact_penalty + cjk_penalty - cyrillic_bonus
 
 
 def clean_text(text: str) -> str:
@@ -86,10 +105,7 @@ def clean_text(text: str) -> str:
 
 
 def parse_datetime(series: pd.Series) -> pd.Series:
-    normalized = (
-        series.astype("string")
-        .str.replace(r"\s+UTC([+-]\d{2}):?(\d{2})$", r" \1\2", regex=True)
-    )
+    normalized = series.astype("string").str.replace(r"\s+UTC([+-]\d{2}):?(\d{2})$", r" \1\2", regex=True)
     parsed = pd.to_datetime(normalized, format="%d.%m.%Y %H:%M:%S %z", errors="coerce", utc=True)
     missing = parsed.isna()
     if missing.any():

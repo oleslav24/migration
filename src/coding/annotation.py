@@ -15,7 +15,7 @@ INSTRUCTIONS_TEXT = """1. Прочитайте текст сообщения/ф�
 5. Оцените ручную тональность.
 6. Если сообщение нерелевантно, отметьте usefulness = off_topic или low_information.
 7. В memo кратко поясните сложные случаи.
-8. uncertainty: 0 — уверенно, 1 — есть сомнения, 2 — сложно классифицировать.
+8. uncertainty: 0 - уверенно, 1 - есть сомнения, 2 - сложно классифицировать.
 """
 
 
@@ -69,4 +69,3 @@ def _load_schema(path: str) -> dict:
 def _schema_fields(schema: dict) -> list[dict]:
     fields = [item for item in schema.get("fields", []) if isinstance(item, dict) and item.get("name")]
     return fields
-

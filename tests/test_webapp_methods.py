@@ -6,6 +6,7 @@ import time
 import pytest
 
 import src.webapp.app as webapp_module
+from src.coding.annotation import INSTRUCTIONS_TEXT
 from src.webapp.app import (
     _load_manifest_summary,
     _experiment_outputs_payload,
@@ -54,6 +55,10 @@ def test_methods_summary_exposes_researcher_metadata():
     assert payload["safety"]["execution_model"] == "registry-only experiments"
     assert "arbitrary shell commands from UI" in payload["safety"]["forbidden"]
     assert "experiment_outputs" in payload
+    assert "coding_workflow" in payload
+    assert payload["coding_workflow"]["counts"]["total_steps"] >= 6
+    assert payload["coding_workflow"]["files"]["codebooks"]
+    assert any(step["id"] == "agreement" for step in payload["coding_workflow"]["steps"])
     assert any(item["id"] == "migration_narratives" for item in payload["experiment_outputs"])
     for item in payload["experiment_outputs"]:
         assert {"reports", "evidence", "tables", "counts", "key_table", "key_evidence"}.issubset(item.keys())
@@ -143,6 +148,9 @@ def test_webapp_language_pack_contains_ru_and_en():
     assert data["en"]["section.key_tables"] == "Key tables"
     assert data["en"]["section.evidence_examples"] == "Evidence examples"
     assert data["en"]["section.texts_and_coding"] == "Texts and manual coding"
+    assert data["en"]["section.coding_workspace"] == "Manual Coding Workspace"
+    assert data["en"]["section.coding_pipeline_status"] == "Coding pipeline status"
+    assert data["en"]["section.coding_artifacts"] == "Coding artifacts"
     assert data["en"]["section.run_timeline"] == "Run timeline"
     assert data["en"]["section.evidence_digest"] == "Evidence digest"
     assert data["en"]["section.research_story_e2e"] == "One-click research story (E2E)"
@@ -210,6 +218,7 @@ def test_webapp_language_pack_contains_ru_and_en():
     assert data["en"]["text.no_key_tables_yet"] == "No key tables are available yet."
     assert data["en"]["text.no_evidence_yet"] == "No evidence files are available yet."
     assert data["en"]["text.no_text_exports_yet"] == "No texts-by-toponym export is available yet."
+    assert data["en"]["text.coding_pipeline_hint"] == "Follow the sociologist workflow from codebook validation to mixed-methods matrices."
     assert data["en"]["text.no_evidence_digest"]
     assert data["en"]["checklist.primary_report"] == "Primary report is available"
     assert data["en"]["checklist.toponym_frequency"] == "Toponym frequency table is available"
@@ -253,6 +262,10 @@ def test_webapp_language_pack_contains_ru_and_en():
     assert "section.key_tables" in data["ru"]
     assert "section.evidence_examples" in data["ru"]
     assert "section.texts_and_coding" in data["ru"]
+    assert "nav.coding" in data["ru"]
+    assert "section.coding_workspace" in data["ru"]
+    assert "section.coding_pipeline_status" in data["ru"]
+    assert "section.coding_artifacts" in data["ru"]
     assert "section.run_timeline" in data["ru"]
     assert "section.evidence_digest" in data["ru"]
     assert "section.research_story_e2e" in data["ru"]
@@ -320,6 +333,7 @@ def test_webapp_language_pack_contains_ru_and_en():
     assert "text.no_key_tables_yet" in data["ru"]
     assert "text.no_evidence_yet" in data["ru"]
     assert "text.no_text_exports_yet" in data["ru"]
+    assert "text.coding_pipeline_hint" in data["ru"]
     assert "checklist.primary_report" in data["ru"]
     assert "checklist.toponym_frequency" in data["ru"]
     assert "checklist.narrative_matrix" in data["ru"]
@@ -346,6 +360,12 @@ def test_webapp_language_pack_contains_ru_and_en():
     assert "message.failed_build_hypothesis_outcomes" in data["ru"]
     assert "message.research_brief_created" in data["ru"]
     assert "message.failed_build_research_brief" in data["ru"]
+
+
+def test_annotation_instructions_are_readable_russian():
+    assert "Прочитайте текст" in INSTRUCTIONS_TEXT
+    assert "Рџ" not in INSTRUCTIONS_TEXT
+    assert "вЂ" not in INSTRUCTIONS_TEXT
 
 
 def test_table_payload_filters_csv_preview():
